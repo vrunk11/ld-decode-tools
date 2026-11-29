@@ -841,15 +841,49 @@ qint32 MainWindow::layoutWidth() const
 }
 
 // A button is never narrower than 75 pixels by the style, whatever its label: the buttons of the right of the bar share its room out between them, and the controls of
-// the sound had little. In a monitor they are as wide as their labels (the width is set again when the labels change, see resizeEvent)
+// the sound had little. In a monitor they are as wide as their labels, and no wider: a monitor can be a small screen (the width is set again when the labels change,
+// see resizeEvent)
 void MainWindow::fitMonitorButtons()
 {
-    for (QPushButton *button: {ui->videoPushButton, ui->aspectPushButton, ui->dropoutsPushButton, ui->sourcesPushButton, ui->viewPushButton, filtersPushButton}) {
+    for (QPushButton *button: {ui->videoPushButton, ui->aspectPushButton, ui->dropoutsPushButton, ui->sourcesPushButton, ui->viewPushButton, ui->fieldOrderPushButton,
+                               filtersPushButton}) {
         if (!button) continue;
-        button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-        button->setMinimumWidth(button->fontMetrics().horizontalAdvance(button->text()) + 24);
-        button->setMaximumWidth(button->minimumWidth() + 24);
+        button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        button->setFixedWidth(button->fontMetrics().horizontalAdvance(button->text()) + 20);
     }
+}
+
+// The bar of a monitor on one line, or on two when the picture is narrower than the bar (a compact screen, at the field height for one): the buttons of the
+// view then go under the controls of the sound and the zoom, so that the window can be as narrow as the picture. It is the width of the picture that
+// decides, not that of the window, which the bar would hold wide.
+void MainWindow::arrangeMonitorBar()
+{
+    if (!tbcSource.getIsMonitor() || shownPictureWidth <= 0.0) return;
+    const QList<QWidget *> right = { ui->videoPushButton, ui->aspectPushButton, ui->dropoutsPushButton, ui->sourcesPushButton, ui->viewPushButton,
+                                     ui->fieldOrderPushButton, filtersPushButton };
+    if (!monitorSecondRow) {
+        monitorSecondRow = new QHBoxLayout;
+        monitorSecondRow->addStretch(1);
+        ui->verticalLayout_3->addLayout(monitorSecondRow);
+    }
+    // (the width of the bar on one line: the first line, and the buttons of the second one when it is folded, without the margins of that line)
+    // (the least it can be, measured while it is on one line and kept while it is folded: the widths it would like have the springs and the long list and slider
+    // of the sound in them, and two lines added up have the spacing of both)
+    if (!monitorBarFolded) monitorOneLineWidth = ui->horizontalLayout_3->minimumSize().width();
+    // (folded when the picture is well narrower than the bar, at the field height for one, not for a few pixels; unfolded when it is nearly as wide again)
+    const double shown = shownPictureWidth * scaleFactor;
+    const bool fold = monitorBarFolded ? shown < 0.95 * monitorOneLineWidth : shown < 0.85 * monitorOneLineWidth;
+    if (fold == monitorBarFolded) return;
+    monitorBarFolded = fold;
+    for (QWidget *widget: right) {
+        if (!widget) continue;
+        ui->horizontalLayout_3->removeWidget(widget);
+        monitorSecondRow->removeWidget(widget);
+        (fold ? monitorSecondRow : ui->horizontalLayout_3)->addWidget(widget);
+    }
+    ui->mediaControl_frame->setMaximumHeight(fold ? 160 : 80);
+    // (the window is sized again once the bar has its new shape: sized now, it would be held to the width of the bar as it was)
+    QTimer::singleShot(0, this, [this]() { resize_on_aspect(2); });
 }
 
 // The labels of the buttons are chosen by the width that the bar has (see resizeEvent)
@@ -890,6 +924,20 @@ void MainWindow::applyMonitorLayout()
                            static_cast<QWidget *>(ui->endPushButton), static_cast<QWidget *>(playPushButton)}) {
         widget->hide();
     }
+    // (a monitor is often a small screen beside another program: the field height, half the original size, is a button of its bar, beside the original size)
+    if (!fieldHeightButton) {
+        fieldHeightButton = new QPushButton(tr("½"), ui->mediaControl_frame);
+        fieldHeightButton->setObjectName("fieldHeightPushButton");
+        fieldHeightButton->setToolTip(tr("Zoom to field height: half the original size (%1)").arg(ui->actionZoom_fieldHeight->shortcut().toString(QKeySequence::NativeText)));
+        fieldHeightButton->setSizePolicy(QSizePolicy::Fixed, ui->originalSizePushButton->sizePolicy().verticalPolicy());
+        fieldHeightButton->setFixedWidth(ui->originalSizePushButton->sizeHint().width());
+        connect(fieldHeightButton, &QPushButton::clicked, this, &MainWindow::on_actionZoom_fieldHeight_triggered);
+        ui->horizontalLayout_3->insertWidget(ui->horizontalLayout_3->indexOf(ui->originalSizePushButton) + 1, fieldHeightButton);
+    }
+    // (the window of ld-analyse is held to 780 x 600, its picture area to 450 x 400, for the bar of a player: a monitor has fewer controls, and can be a small
+    // screen; what it holds is what is on it)
+    setMinimumSize(0, 0);
+    ui->centralWidget->setMinimumSize(0, 0);
     playbackMenu->menuAction()->setVisible(false);
     actionPlayPause->setEnabled(false);
     for (QAction *action: remoteActions) action->setEnabled(false);
@@ -1395,6 +1443,7 @@ void MainWindow::setGuiEnabled(bool enabled)
     ui->actionVBI->setEnabled(enabled);
     ui->actionZoom_In->setEnabled(enabled);
     ui->actionZoom_Out->setEnabled(enabled);
+    ui->actionZoom_fieldHeight->setEnabled(enabled);
     ui->actionZoom_1x->setEnabled(enabled);
     ui->actionZoom_2x->setEnabled(enabled);
     ui->actionZoom_3x->setEnabled(enabled);
@@ -1858,6 +1907,14 @@ void MainWindow::updateImageViewer()
     // The width it is shown at, for the aspect ratio that was chosen
     const int width = static_cast<int>(scaleFactor * displayedWidth(image));
     const int height = static_cast<int>(scaleFactor * image.height());
+    // (a monitor folds its bar when the picture is narrower than it: see arrangeMonitorBar)
+    if (!image.isNull() && tbcSource.getIsMonitor()) {
+        const double shown = displayedWidth(image);
+        if (qAbs(shown - shownPictureWidth) > 1.0) {
+            shownPictureWidth = shown;
+            arrangeMonitorBar();
+        }
+    }
 
     // Another program shows the picture in the window (VLC drawing in the place of it): ld-analyse has none of its own to make, and it is not scaled or filtered
     const bool shownByAnother = externalShownInWindow();
@@ -2301,6 +2358,14 @@ void MainWindow::on_actionZoom_1x_triggered()
 	resizeForZoom();
 }
 
+// Field height: half the original size, the picture as high as a field (a compact screen, for a monitor)
+void MainWindow::on_actionZoom_fieldHeight_triggered()
+{
+    scaleFactor = 0.5;
+    updateImageViewer();
+    resizeForZoom();
+}
+
 // 2:1 zoom menu option
 void MainWindow::on_actionZoom_2x_triggered()
 {
@@ -2633,6 +2698,7 @@ void MainWindow::resizeForZoom()
 
 void MainWindow::resize_on_aspect(int passesLeft)
 {
+    arrangeMonitorBar();
 	// Another program shows the picture in the window: it fits itself to the area it draws in (ld-analyse gives it the size and the shape of the picture), and the window
 	// is sized to the picture only when the person asks for it, as it always was: at the opening, and by the zoom buttons (the original size among them) and the aspect
 	// button. The area of the picture of ld-analyse is hidden then, and measuring it would make the window grow with each measure: the area that the program draws
@@ -2640,7 +2706,12 @@ void MainWindow::resize_on_aspect(int passesLeft)
 	if (externalShownInWindow()) {
 		if (!this->isFullScreen() && !this->isMaximized() && autoResize && !externalPictureSize.isEmpty()) {
 			if (this->layout()) this->layout()->activate();
-			const QSize wanted(qRound(externalPictureSize.width() * scaleFactor), qRound(externalPictureSize.height() * scaleFactor));
+			QSize wanted(qRound(externalPictureSize.width() * scaleFactor), qRound(externalPictureSize.height() * scaleFactor));
+			// (a window cannot be narrower than its bar: a picture narrower than that would have black bars on its sides, so it is as wide as the window can be
+			// narrow, and as high as that makes it)
+			const qint32 narrowest = minimumSizeHint().width() - (width() - externalHost->width());
+			if (wanted.width() < narrowest && externalPictureSize.width() > 0.0)
+				wanted = QSize(narrowest, qRound(narrowest * externalPictureSize.height() / externalPictureSize.width()));
 			const QSize difference = wanted - externalHost->size();
 			if (!difference.isNull()) {
 				this->resize(this->size() + difference);
@@ -2943,6 +3014,7 @@ void MainWindow::on_zoomInPushButton_clicked()
     }
 
     updateImageViewer();
+    arrangeMonitorBar();
 }
 
 // Zoom out
@@ -2954,6 +3026,7 @@ void MainWindow::on_zoomOutPushButton_clicked()
     }
 
     updateImageViewer();
+    arrangeMonitorBar();
 }
 
 // Original size 1:1 zoom

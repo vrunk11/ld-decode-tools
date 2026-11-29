@@ -25,6 +25,7 @@
 #include <QMenuBar>
 #include <QActionGroup>
 #include <QPushButton>
+#include <QHBoxLayout>
 #include <QSignalBlocker>
 #include <QPainter>
 #include <QMap>
@@ -125,6 +126,7 @@ private slots:
     void on_actionZoom_1x_triggered();
     void on_actionZoom_2x_triggered();
     void on_actionZoom_3x_triggered();
+    void on_actionZoom_fieldHeight_triggered();
     void on_actionClosed_Captions_triggered();
     void on_actionVideo_parameters_triggered();
     void on_actionChroma_decoder_configuration_triggered();
@@ -418,6 +420,12 @@ private:
     void applyDropoutHighlight(bool lit);
     bool dropoutLit = false;
     QWidget *monitorAudioControls = nullptr;   // the controls of the sound of a monitor, in its bar (null when it is not one)
+    QPushButton *fieldHeightButton = nullptr;     // (the zoom to field height, in the bar of a monitor)
+    void arrangeMonitorBar();
+    QHBoxLayout *monitorSecondRow = nullptr;      // (the second line of the bar of a monitor, when it is folded)
+    bool monitorBarFolded = false;
+    qint32 monitorOneLineWidth = 0;               // (the width of that bar on one line, measured when it was)
+    double shownPictureWidth = 0.0;               // the width of the picture on show, before the zoom
     qint32 monitorNewest = 0;              // the newest frame that was shown as the newest
     QTimer *snrFileTimer = nullptr;        // refreshes the SNR graphs while a file is measured from its video
     void setFileSnrMeasuring(bool measuring);

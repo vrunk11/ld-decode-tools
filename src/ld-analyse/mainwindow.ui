@@ -683,6 +683,7 @@
     </property>
     <addaction name="actionZoom_In"/>
     <addaction name="actionZoom_Out"/>
+    <addaction name="actionZoom_fieldHeight"/>
     <addaction name="actionZoom_1x"/>
     <addaction name="actionZoom_2x"/>
     <addaction name="actionZoom_3x"/>
@@ -745,6 +746,17 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+I</string>
+   </property>
+  </action>
+  <action name="actionZoom_fieldHeight">
+   <property name="text">
+    <string>Zoom to field height</string>
+   </property>
+   <property name="toolTip">
+    <string>Half the original size: the picture as high as a field (a compact screen, for a monitor)</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+0</string>
    </property>
   </action>
   <action name="actionZoom_1x">

@@ -395,6 +395,10 @@ This option zooms into the frame image.  Note: if dropout highlighting is select
 
 This option zooms out of the frame image.
 
+## Zoom to field height
+
+Half the original size (Ctrl+0): the picture as high as a field. It is for a compact screen, a monitor beside another program for one: in a monitor it is the **½** button of the bar, beside the original size button. A monitor's window can then be as small as its picture: the buttons of the bar are as narrow as their labels, and when the picture is well narrower than the bar, the buttons of the view go on a second line under the controls of the sound and the zoom. If the bar is still wider than the picture, the picture is as wide as the window, and as high as that makes it, rather than having black bars on its sides.
+
 ## Zoom to original size
 
 The zoom to original size option causes the main window to resize the frame viewer to the actual size of the captured frame (i.e. a 1:1 pixel representation).
