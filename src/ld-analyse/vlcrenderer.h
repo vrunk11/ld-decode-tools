@@ -51,6 +51,8 @@ public:
     void setEnabled(bool enabled);
     bool isEnabled() const { return enabledNow; }
     bool isRunning() const { return player != nullptr; }
+    // How long the player has been running (ms), -1 when there is none: what starts with it (its video output, on the GPU) is to be let start first
+    qint64 runningMs() const { return player && playerClock.isValid() ? playerClock.elapsed() : -1; }
 
     // The deinterlacing of the picture: a mode of VLC (yadif, blend...), "auto" for its own, or empty for none
     void setDeinterlace(const QString &mode);
@@ -114,6 +116,7 @@ private:
     bool warming = false;              // (a player that was just started is given black for a moment: see setImage)
     QTimer warmTimer;
     QTimer latencyTimer;               // (how late the picture is shown is told when it changes)
+    QElapsedTimer playerClock;         // (since the player was started)
     std::atomic<int64_t> averageWait{ -1 };   // how long the frames waited for libvlc to take them, in microseconds (the mean of the last ones; -1: none yet)
     qint32 toldLatency = -1000;
     QElapsedTimer clock;               // the times of the frames: the clock of the computer, since the player started

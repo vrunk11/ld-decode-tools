@@ -809,8 +809,21 @@ void MainWindow::updateMonitor(bool ended)
 
     const bool frameCame = received > monitorNewest;
     if (received > currentFrameNumber || monitorNewest == 0) {
+        QElapsedTimer showing;
+        showing.start();
         setCurrentFrame(received);
         monitorNewest = currentFrameNumber;
+        if (std::getenv("LD_ANALYSE_TIMING")) {
+            // (how many frames are shown, how long each takes, and how many are left out because a newer one had come)
+            static qint64 spent = 0, shown = 0, skipped = 0, last = 0;
+            spent += showing.nsecsElapsed();
+            ++shown;
+            if (last > 0 && received > last + 1) skipped += received - last - 1;
+            last = received;
+            if (shown % 30 == 0) {
+                std::fprintf(stderr, "monitor: %lld frames shown, %.1f ms each, %lld left out\n", static_cast<long long>(shown), spent / 1.0e6 / shown, static_cast<long long>(skipped));
+            }
+        }
     }
 #ifdef LDDECODE_HAVE_AUDIO
     updateMonitorSound(received, frameCame);
@@ -3208,6 +3221,8 @@ void MainWindow::on_finishedLoading(bool success)
         // Update the GUI
         resetGui();
         updateGuiLoaded();
+        // (how the source given on the command line is to be shown: --chroma, --view, --aspect)
+        applyStartView();
 
         // A stack has no SNR in its metadata (that of its first source is not the stack's), so it is
         // measured from the video, as with Measure ticked
@@ -3266,6 +3281,34 @@ void MainWindow::on_finishedLoading(bool success)
 
     // Enable the main window
     this->setEnabled(true);
+}
+
+MainWindow::StartView MainWindow::startView;
+
+// How the first source is shown, as the command line said (--chroma, --view, --aspect): once, when it is open; what is changed after is the person's
+void MainWindow::applyStartView()
+{
+    if (startViewApplied) return;
+    startViewApplied = true;
+    bool changed = false;
+    if (startView.chroma && !tbcSource.getChromaDecoder()) {
+        tbcSource.setChromaDecoder(true);
+        ui->videoPushButton->setText(tr("Chroma"));
+        changed = true;
+    }
+    if (startView.aspect >= 0 && displayAspectRatio != (startView.aspect == 1)) {
+        displayAspectRatio = startView.aspect == 1;
+        updateAspectPushButton();
+        changed = true;
+    }
+    if (startView.view >= 0) {
+        static const TbcSource::ViewMode modes[] = { TbcSource::ViewMode::FRAME_VIEW, TbcSource::ViewMode::SPLIT_VIEW, TbcSource::ViewMode::FIELD_VIEW,
+                                                     TbcSource::ViewMode::FRAME_VIEW };
+        setViewState(modes[qBound(0, startView.view, 3)], startView.view == 3);
+    } else if (changed) {
+        showImage();
+    }
+    if (changed || startView.view >= 0) resize_on_aspect();
 }
 
 // Signal handler for finishedSaving signal from TbcSource class
@@ -3345,7 +3388,7 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 		}
 	}
 
-	//view label
+	//view label (the deinterlaced view is a frame view: it is named as setViewValues names it, or a resize named it Frame)
 	if (layoutWidth() >= 930)
 	{
 		if (tbcSource.getFieldViewEnabled()) {
@@ -3353,6 +3396,8 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 		} else {
 			if (tbcSource.getSplitViewEnabled()) {
 				ui->viewPushButton->setText(tr("Split View"));
+			} else if (deinterlacedView) {
+				ui->viewPushButton->setText(tr("Deinterlaced View"));
 			} else {
 				ui->viewPushButton->setText(tr("Frame View"));
 			}
@@ -3365,6 +3410,8 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 		} else {
 			if (tbcSource.getSplitViewEnabled()) {
 				ui->viewPushButton->setText(tr("Split"));
+			} else if (deinterlacedView) {
+				ui->viewPushButton->setText(tr("Deint"));
 			} else {
 				ui->viewPushButton->setText(tr("Frame"));
 			}
@@ -4336,9 +4383,15 @@ void MainWindow::updateMonitorSound(qint32 newest, bool frameCame)
 
     if (!audio->isPlaying()) {
         if (!framesCome) return;
+        // VLC is let start first, when it shows the picture: a card that was started while its video output started (on the GPU) left that output waiting for
+        // ever, and the picture was not shown. It is a second and a half for the first sound only: the card is kept running after
+        if (vlcRenderer && vlcRenderer->isEnabled() && vlcRenderer->runningMs() < 1500) return;
         // (the card is given little ahead: what it holds is heard that much later than the frame, and the sound of a monitor cannot be given before it comes)
         audio->setCardBufferMs(80);
+        QElapsedTimer starting;
+        starting.start();
         const bool started = audioStartAt(positionSeconds(newest));
+        if (std::getenv("LD_ANALYSE_TIMING")) std::fprintf(stderr, "monitor sound: starting the card took %lld ms\n", static_cast<long long>(starting.elapsed()));
         if (!started) return;
         audio->setSilent(true);
         monitorSoundSilent = true;

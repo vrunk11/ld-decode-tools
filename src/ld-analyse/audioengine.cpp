@@ -107,7 +107,26 @@ private:
     AudioMix mix;
 };
 
-AudioEngine::AudioEngine(QObject *parent) : QObject(parent), audioPeaks(1024) {}
+AudioEngine::AudioEngine(QObject *parent) : QObject(parent), audioPeaks(1024)
+{
+    // The sound cards are looked for once, on the thread of the card, from the start: the first look takes more than half a second (Qt keeps the answer after),
+    // and made when the sound starts it held the window, and the pictures with it, for that long
+    ensureThread();
+    QMetaObject::invokeMethod(host, []() {
+        (void)QMediaDevices::defaultAudioOutput();
+        (void)QMediaDevices::audioOutputs();
+    }, Qt::QueuedConnection);
+}
+
+// The thread the sound card is fed from (the window is busy at times, and the sound must not stop for it)
+void AudioEngine::ensureThread()
+{
+    if (audioThread) return;
+    audioThread = new QThread(this);
+    host = new QObject;
+    host->moveToThread(audioThread);
+    audioThread->start(QThread::HighPriority);
+}
 
 AudioEngine::~AudioEngine()
 {
@@ -290,20 +309,19 @@ bool AudioEngine::start(double videoSeconds)
     feeder.reset(new AudioFeeder(reader.get(), sampleAt(videoSeconds), mix));
     // The sound card is fed from a thread of its own: the window is busy at times (a deinterlaced picture takes long), and the sound
     // must not stop for it
-    if (!audioThread) {
-        audioThread = new QThread(this);
-        host = new QObject;
-        host->moveToThread(audioThread);
-        audioThread->start(QThread::HighPriority);
-    }
+    ensureThread();
     processedUs = 0;
     lastClockNs = 0;
+    bufferedUs = 0;
     monotonic.start();
     stampNs = 0;
     AudioFeeder *source = feeder.get();
-    QMetaObject::invokeMethod(host, [this, device, format, source]() {
+    // (made on the thread of the card, without waiting for it: a card can take more than half a second to open, and the window, the pictures with it, would stand
+    // still for that long. What stops it is queued after this, so it is never left open)
+    const qint32 bufferMs = cardBufferMs;
+    QMetaObject::invokeMethod(host, [this, device, format, source, bufferMs]() {
         sink = new QAudioSink(device, format);
-        sink->setBufferSize(static_cast<qsizetype>(format.sampleRate() * 4 * cardBufferMs / 1000));       // (300 ms, or what was asked: see setCardBufferMs)
+        sink->setBufferSize(static_cast<qsizetype>(format.sampleRate() * 4 * bufferMs / 1000));       // (300 ms, or what was asked: see setCardBufferMs)
         sink->start(source);
         clock = new QTimer;
         QObject::connect(clock, &QTimer::timeout, [this]() {
@@ -314,7 +332,7 @@ bool AudioEngine::start(double videoSeconds)
             stampNs = monotonic.nsecsElapsed();
         });
         clock->start(10);
-    }, Qt::BlockingQueuedConnection);
+    }, Qt::QueuedConnection);
     startedAt = videoSeconds;
     playing = true;
     return true;
@@ -322,13 +340,16 @@ bool AudioEngine::start(double videoSeconds)
 
 void AudioEngine::stop()
 {
-    if (sink && host) {
+    // (the card is opened on its thread without waiting: it may not be open yet, and is closed after it is, in the order of the thread)
+    if (playing && host) {
         QMetaObject::invokeMethod(host, [this]() {
             delete clock;
             clock = nullptr;
-            sink->stop();
-            delete sink;
-            sink = nullptr;
+            if (sink) {
+                sink->stop();
+                delete sink;
+                sink = nullptr;
+            }
         }, Qt::BlockingQueuedConnection);
     }
     feeder.reset();
@@ -337,7 +358,7 @@ void AudioEngine::stop()
 
 double AudioEngine::playedSeconds() const
 {
-    if (!sink || stampNs.load() == 0) return 0.0;      // (nothing read yet)
+    if (!playing || stampNs.load() == 0) return 0.0;   // (nothing read yet: the card may not be open yet)
     // What the card has played, read every 10 ms, and the time since: so that the clock moves smoothly, as the pictures are due
     const qint64 age = qBound<qint64>(0, monotonic.nsecsElapsed() - stampNs.load(), Q_INT64_C(40000000));
     const qint64 now = qMax(lastClockNs.load(), processedUs.load() * 1000 + age);

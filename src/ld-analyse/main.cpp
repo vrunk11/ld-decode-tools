@@ -93,6 +93,16 @@ int main(int argc, char *argv[])
     QCommandLineOption ignoreMapOption("ignore-map", QCoreApplication::translate("main", "Read the capture as it is, though its metadata keep a map (the frames in the order of the disc, from ld-discmap)"));
     parser.addOption(ignoreMapOption);
 
+    // -- How the source is shown when it is open (the buttons of the bar can change it after) --
+    QCommandLineOption chromaOption("chroma", QCoreApplication::translate("main", "Show the source with the chroma decoder on (the Source/Chroma button)"));
+    parser.addOption(chromaOption);
+    QCommandLineOption viewOption("view", QCoreApplication::translate("main", "Show the source in this view: frame, split, field or deinterlaced (the view button)"),
+                                  QCoreApplication::translate("main", "view"));
+    parser.addOption(viewOption);
+    QCommandLineOption aspectOption("aspect", QCoreApplication::translate("main", "Show the source in this aspect ratio: dar (4:3 or 16:9, as the source is) or sar (the samples as they are) (the aspect button)"),
+                                    QCoreApplication::translate("main", "aspect"));
+    parser.addOption(aspectOption);
+
     // Positional argument to specify input video file
     parser.addPositionalArgument("input", QCoreApplication::translate("main", "Specify input TBC or CVBS file, or - for video piped in"));
 
@@ -179,6 +189,25 @@ int main(int argc, char *argv[])
         }
     } else if (pipedOptions.isFormatSet(parser) || pipedOptions.isSystemSet(parser) || parser.isSet(bufferFramesOption) || parser.isSet(throttleOption) || parser.isSet(monitorOption)) {
         qWarning() << "--input-format, --system and the other piped input options only apply to piped input (ld-analyse -)";
+    }
+
+    // How the source is shown when it is open
+    MainWindow::startView.chroma = parser.isSet(chromaOption);
+    if (parser.isSet(viewOption)) {
+        const QStringList views = { "frame", "split", "field", "deinterlaced" };
+        MainWindow::startView.view = views.indexOf(parser.value(viewOption).toLower());
+        if (MainWindow::startView.view < 0) {
+            qCritical().noquote() << "--view is frame, split, field or deinterlaced, not" << parser.value(viewOption);
+            return 2;
+        }
+    }
+    if (parser.isSet(aspectOption)) {
+        const QStringList aspects = { "sar", "dar" };
+        MainWindow::startView.aspect = aspects.indexOf(parser.value(aspectOption).toLower());
+        if (MainWindow::startView.aspect < 0) {
+            qCritical().noquote() << "--aspect is dar or sar, not" << parser.value(aspectOption);
+            return 2;
+        }
     }
 
     // Start the GUI application

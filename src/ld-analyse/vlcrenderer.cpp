@@ -223,6 +223,7 @@ void VlcRenderer::start(const QImage &image, const QByteArray &firstFrame)
         lastGivenAt = std::chrono::steady_clock::time_point();
         clock.start();
     }
+    playerClock.start();
     averageWait.store(-1);
     toldLatency = -1000;
     latencyTimer.start();

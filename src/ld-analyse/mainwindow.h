@@ -90,6 +90,14 @@ class MainWindow : public QMainWindow
 public:
     // Write the window of File > Source information to a PNG file (for documentation and tests); false when no source is open
     bool saveSourceInformationPicture(const QString &path);
+    // How the source given on the command line is shown when it is open (set before the window is made): the chroma decoder on, a view (0 frame, 1 split,
+    // 2 field, 3 deinterlaced; -1 as usual) and the aspect (0 SAR, 1 DAR; -1 as usual)
+    struct StartView {
+        bool chroma = false;
+        qint32 view = -1;
+        qint32 aspect = -1;
+    };
+    static StartView startView;
     // streamInput: video piped in (inputFilenameParam is then "-") rather than a file
     explicit MainWindow(QString inputFilenameParam, const TbcSource::StreamInput *streamInput = nullptr,
                         QWidget *parent = nullptr);
@@ -345,6 +353,8 @@ private:
     void updateSeekPanel();
     bool eventFilter(QObject *watched, QEvent *event) override;
     void setViewState(TbcSource::ViewMode mode, bool deinterlaced);
+    void applyStartView();
+    bool startViewApplied = false;
     QTimer *cursorPoll = nullptr;         // (the mouse is looked at while the picture fills the screen, to show the overlays when it moves)
     QPoint lastCursor;
     bool fitWasOn = false;

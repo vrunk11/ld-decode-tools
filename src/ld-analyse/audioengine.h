@@ -123,6 +123,7 @@ signals:
 
 private:
     void stopPeaks();
+    void ensureThread();
     void applyMix();
 
     QVector<AudioTrackInfo> available;
