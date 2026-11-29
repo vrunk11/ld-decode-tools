@@ -23,6 +23,7 @@ class QProcess;
 class QPushButton;
 class QSlider;
 class QSpinBox;
+class QTabWidget;
 class QToolButton;
 class QLineEdit;
 class QPlainTextEdit;
@@ -42,6 +43,8 @@ public:
     void setWell(bool on);
     void setSoloChannel(bool on);
     void setSidecars(bool on);
+    // "Disable audio decoding": no audio is read or decoded (a setting that is kept)
+    void setAudioDisabled(bool on);
     void setPreferDigital(bool on);
     void setDensity(qint32 density);
     void setSidePanel(bool shown);
@@ -69,6 +72,7 @@ signals:
     void wellChanged(bool on);
     void soloChannelChanged(bool on);
     void sidecarsChanged(bool on);
+    void audioDisabledChanged(bool on);
     void preferDigitalChanged(bool on);
     void densityChosen(qint32 density);
     void sidePanelChanged(bool shown);
@@ -95,6 +99,9 @@ private:
     QCheckBox *wellCheck;
     QCheckBox *soloCheck;
     QCheckBox *sidecarsCheck;
+    QCheckBox *disabledCheck = nullptr;
+    QTabWidget *tabWidget = nullptr;
+    void applyDisabled(bool on);
     QCheckBox *preferDigitalCheck = nullptr;
     QComboBox *densityCombo;
     QCheckBox *sideCheck;

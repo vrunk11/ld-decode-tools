@@ -3628,6 +3628,18 @@ void MainWindow::showAudioConfig()
         audioConfig->setWell(configuration.audioValue("well", true).toBool());
         audioConfig->setSidecars(configuration.audioValue("sidecars", true).toBool());
         connect(audioConfig, &AudioConfigDialog::sidecarsChanged, this, [this](bool on) { configuration.setAudioValue("sidecars", on); });
+        audioConfig->setAudioDisabled(configuration.audioValue("disabled", false).toBool());
+        // The audio switched off (all that was read or decoded goes, the sound stops) or on again (what the source has is read again)
+        connect(audioConfig, &AudioConfigDialog::audioDisabledChanged, this, [this](bool on) {
+            configuration.setAudioValue("disabled", on);
+            if (on) {
+                unloadAudio();
+            } else if (tbcSource.getIsSourceLoaded()) {
+                audioLoadedKey.clear();
+                loadAudio();
+            }
+            updateRemote();
+        });
         audioConfig->setPreferDigital(configuration.audioValue("preferDigital", true).toBool());
         connect(audioConfig, &AudioConfigDialog::preferDigitalChanged, this, [this](bool on) { configuration.setAudioValue("preferDigital", on); });
         audioConfig->setSoloChannel(configuration.audioValue("soloChannel", false).toBool());
@@ -3748,6 +3760,11 @@ QString MainWindow::efmSourceName()
 // comes, and the waveform and the sound follow it
 void MainWindow::startEfmDecoding(qint32 decoder, bool noTimecodes, bool conceal, bool pad, bool select)
 {
+    // (no decoding at all with the audio off: the remote or a key may still ask for the digital sound)
+    if (configuration.audioValue("disabled", false).toBool()) {
+        statusBar()->showMessage(tr("The audio is off (Audio panel: Disable audio decoding)"), 4000);
+        return;
+    }
     const QString source = efmSourceName();
     if (source.isEmpty()) return;
     const double playingAt = audio->isPlaying() ? audio->videoSecondsNow() : -1.0;
@@ -3909,6 +3926,11 @@ void MainWindow::showWaveform(bool shown)
 void MainWindow::loadAudio()
 {
     // (the view changes (frame, field, deinterlaced) call this too: what is loaded for this source stays, with its decoders)
+    // "Disable audio decoding" (Audio panel): no audio is read nor decoded, for any source
+    if (configuration.audioValue("disabled", false).toBool()) {
+        if (!audioLoadedKey.isEmpty() || audio->hasAudio()) unloadAudio();
+        return;
+    }
     const QString key = QString(tbcSource.getIsLive() ? "live:" : "file:") + tbcSource.getCurrentSourceFilename();
     if (key == audioLoadedKey) {
         updateAudioPlayhead();

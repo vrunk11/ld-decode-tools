@@ -40,10 +40,14 @@ AudioConfigDialog::AudioConfigDialog(QWidget *parent) : QDialog(parent)
     QVBoxLayout *top = new QVBoxLayout(this);
     QTabWidget *tabs = new QTabWidget(this);
     top->addWidget(tabs);
+    tabWidget = tabs;
 
     // Output ------------------------------------------------------------------------------------------------------
     QWidget *output = new QWidget(this);
     QFormLayout *form = new QFormLayout(output);
+    disabledCheck = new QCheckBox(tr("Disable audio decoding"), output);
+    disabledCheck->setToolTip(tr("No audio is read or decoded: no sound, no waveform, no EFM decoding, for a capture, a stack or a monitor. It is remembered."));
+    form->addRow(QString(), disabledCheck);
     deviceCombo = new QComboBox(output);
     deviceCombo->addItem(tr("Default device"), QByteArray());
     for (const QAudioDevice &device: QMediaDevices::audioOutputs()) deviceCombo->addItem(device.description(), device.id());
@@ -208,6 +212,10 @@ AudioConfigDialog::AudioConfigDialog(QWidget *parent) : QDialog(parent)
     connect(deviceCombo, &QComboBox::currentIndexChanged, this, [this]() { emit deviceChosen(deviceCombo->currentData().toByteArray()); });
     connect(waveformCheck, &QCheckBox::toggled, this, &AudioConfigDialog::waveformShownChanged);
     connect(sidecarsCheck, &QCheckBox::toggled, this, &AudioConfigDialog::sidecarsChanged);
+    connect(disabledCheck, &QCheckBox::toggled, this, [this](bool on) {
+        applyDisabled(on);
+        emit audioDisabledChanged(on);
+    });
     connect(preferDigitalCheck, &QCheckBox::toggled, this, &AudioConfigDialog::preferDigitalChanged);
     connect(muteButton, &QToolButton::toggled, this, &AudioConfigDialog::mutedChanged);
     connect(densityCombo, &QComboBox::currentIndexChanged, this, [this]() { emit densityChosen(densityCombo->currentData().toInt()); });
@@ -406,6 +414,23 @@ void AudioConfigDialog::setSidecars(bool on)
 {
     const QSignalBlocker blocker(sidecarsCheck);
     sidecarsCheck->setChecked(on);
+}
+
+void AudioConfigDialog::setAudioDisabled(bool on)
+{
+    const QSignalBlocker blocker(disabledCheck);
+    disabledCheck->setChecked(on);
+    applyDisabled(on);
+}
+
+// With the audio off there is nothing to import or to decode: those tabs are greyed
+void AudioConfigDialog::applyDisabled(bool on)
+{
+    if (!tabWidget) return;
+    for (qint32 i = 0; i < tabWidget->count(); i++) {
+        const QString name = tabWidget->tabText(i);
+        if (name == tr("Import") || name == tr("EFM")) tabWidget->setTabEnabled(i, !on);
+    }
 }
 
 void AudioConfigDialog::setPreferDigital(bool on)
