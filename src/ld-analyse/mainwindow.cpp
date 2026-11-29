@@ -3381,7 +3381,14 @@ void MainWindow::applyStartView()
     } else if (changed) {
         showImage();
     }
-    if (changed || startView.view >= 0) resize_on_aspect();
+    // (the zoom, as the zoom buttons do: the window is sized to the picture with it)
+    if (startView.zoom > 0.0) {
+        scaleFactor = startView.zoom;
+        updateImageViewer();
+        resizeForZoom();
+    } else if (changed || startView.view >= 0) {
+        resize_on_aspect();
+    }
 }
 
 // Signal handler for finishedSaving signal from TbcSource class

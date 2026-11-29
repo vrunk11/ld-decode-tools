@@ -35,6 +35,7 @@ How the source is shown when it is open (the buttons of the bar change it after,
   --chroma            The chroma decoder on (the Source/Chroma button)
   --view <view>       frame, split, field or deinterlaced (the view button)
   --aspect <aspect>   dar (4:3 or 16:9, as the source is) or sar (the samples as they are) (the aspect button)
+  --zoom <zoom>       field (half the original size), 1, 2, 3, or a factor between 0.34 and 3 (the zoom buttons)
 
 Options for video piped in (input is -), which comes without metadata:
   --input-format <format>       tbc (fields, the default) or cvbs (frames, as decode-orc writes them)
@@ -314,7 +315,7 @@ An LDX file sent at the pace of the video plays the part of such a program, to t
 ld-container stream --realtime -o - capture.ldx | ld-analyse - --monitor
 ```
 
-The program that starts the monitor can say how the picture is shown from the start, as for a file: `--chroma`, `--view deinterlaced`, `--aspect dar`, for one.
+The program that starts the monitor can say how the picture is shown from the start, as for a file: `--chroma`, `--view deinterlaced`, `--aspect dar`, for one, and `--zoom field` for a compact screen.
 
 ld-analyse is then a screen, as `ffplay` is, and sends nothing back: the program that drives it decides what is shown. The newest frame is shown as soon as it has come, and stays on the screen until the next one comes, so nothing is decoded while nothing arrives. The input is never waited for: the fields that the chroma decoder would look at before and after a frame, and that have not come, are black, so a single frame is enough to see a picture. All the tools of ld-analyse work on the frame that is shown (the scopes, the VBI, the dropouts, the SNR of the frames received, the decoder settings, the zoom and the views).
 

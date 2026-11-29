@@ -102,6 +102,10 @@ int main(int argc, char *argv[])
     QCommandLineOption aspectOption("aspect", QCoreApplication::translate("main", "Show the source in this aspect ratio: dar (4:3 or 16:9, as the source is) or sar (the samples as they are) (the aspect button)"),
                                     QCoreApplication::translate("main", "aspect"));
     parser.addOption(aspectOption);
+    QCommandLineOption zoomOption("zoom", QCoreApplication::translate("main", "Show the source at this zoom: field (half the original size, the picture as high as a field), 1 (the original size), 2, 3, "
+                                                                            "or a factor between 0.34 and 3 (the zoom buttons)"),
+                                  QCoreApplication::translate("main", "zoom"));
+    parser.addOption(zoomOption);
 
     // Positional argument to specify input video file
     parser.addPositionalArgument("input", QCoreApplication::translate("main", "Specify input TBC or CVBS file, or - for video piped in"));
@@ -208,6 +212,17 @@ int main(int argc, char *argv[])
             qCritical().noquote() << "--aspect is dar or sar, not" << parser.value(aspectOption);
             return 2;
         }
+    }
+
+    if (parser.isSet(zoomOption)) {
+        const QString zoom = parser.value(zoomOption).toLower();
+        bool number = false;
+        const double factor = zoom == "field" ? 0.5 : zoom.toDouble(&number);
+        if ((zoom != "field" && !number) || factor < 0.34 || factor > 3.0) {
+            qCritical().noquote() << "--zoom is field, 1, 2, 3 or a factor between 0.34 and 3, not" << parser.value(zoomOption);
+            return 2;
+        }
+        MainWindow::startView.zoom = factor;
     }
 
     // Start the GUI application
